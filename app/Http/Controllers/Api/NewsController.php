@@ -2,27 +2,34 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\PaginatesQueries;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\News\StoreNewsRequest;
 use App\Http\Requests\News\UpdateNewsRequest;
 use App\Models\News;
 use App\Services\FileUploadService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class NewsController extends Controller
 {
+    use PaginatesQueries;
+
     public function __construct(private readonly FileUploadService $fileUploadService)
     {
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $news = News::select(['id', 'image', 'title', 'category', 'post_date', 'long_desc'])
+        $query = News::select(['id', 'image', 'title', 'category', 'post_date', 'long_desc'])
             ->orderBy('post_date', 'desc')
-            ->orderBy('id', 'desc')
-            ->get();
+            ->orderBy('id', 'desc');
 
-        return response()->json($news);
+        if ($this->wantsPagination($request)) {
+            return response()->json($this->paginatedPayload($query, $request, 'news', 12));
+        }
+
+        return response()->json($query->get());
     }
 
     public function show(int $id): JsonResponse
@@ -59,6 +66,7 @@ class NewsController extends Controller
             'success' => true,
             'message' => 'Berita berhasil ditambahkan',
             'id' => $news->id,
+            'news' => $news,
         ], 201);
     }
 
@@ -93,6 +101,7 @@ class NewsController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Berita berhasil diperbarui',
+            'news' => $news->fresh(),
         ]);
     }
 

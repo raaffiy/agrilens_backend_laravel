@@ -14,7 +14,7 @@ class UpdatePasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:users,email'],
+            'email' => ['sometimes', 'email', 'exists:users,email'],
             'old_password' => ['required', 'string'],
             'new_password' => ['required', 'string', 'min:8', 'different:old_password'],
         ];

@@ -24,9 +24,11 @@ class GroqAiService
     }
 
     /**
-     * Analyze a plant or soil image using Groq Vision model.
+     * Structured plant analysis via Groq Vision (leaf condition, disease, nutrient deficiency, handling).
+     *
+     * @return array<string, mixed>
      */
-    public function analyzeImage(string $base64, string $mediaType): string
+    public function analyzePlantStructured(string $base64, string $mediaType): array
     {
         $response = Http::withToken($this->apiKey())
             ->timeout(45)
@@ -45,18 +47,26 @@ class GroqAiService
                             [
                                 'type' => 'text',
                                 'text' => implode("\n", [
-                                    'Analisis gambar ini dengan aturan ketat:',
-                                    '1. Validasi: Periksa apakah objek utama adalah tanaman (pohon, sayur, bunga, daun) atau tanah.',
-                                    '2. Jika objek utama BUKAN tanaman atau tanah (misalnya manusia, kendaraan, bangunan, hewan, barang elektronik, atau objek lainnya), berikan jawaban persis seperti ini: "ERROR: BUKAN_TANAMAN_ATAU_TANAH".',
-                                    '3. Jika objek utama adalah TANAH: Berikan deskripsi detail tentang jenis tanah tersebut, kondisinya, dan berikan rekomendasi tanaman apa saja yang cocok ditanam di tanah tersebut.',
-                                    '4. Jika objek utama adalah TANAMAN: Berikan deskripsi detail tentang jenis tanaman tersebut, kondisinya (sehat/sakit), dan berikan solusi atau masukan perawatan yang tepat untuk tanaman tersebut.',
-                                    '5. Berikan jawaban dalam Bahasa Indonesia yang ramah dan profesional.',
+                                    'Analisis foto tanaman ini dan kembalikan HANYA JSON murni (tanpa markdown/backtick) dengan struktur persis berikut:',
+                                    '{',
+                                    '  "is_plant": true,',
+                                    '  "plant_name": "Nama jenis tanaman dalam Bahasa Indonesia (atau bukan tanaman jika is_plant false)",',
+                                    '  "leaf_condition": "Ringkasan kondisi daun (mis. Sehat / Bercak Daun / Menguning / Layu)",',
+                                    '  "disease_indication": "Indikasi penyakit atau hama yang terlihat, atau Tidak ada indikasi penyakit yang terlihat",',
+                                    '  "nutrient_deficiency": "Indikasi gejala kekurangan nutrisi (mis. Defisiensi Nitrogen/Kalium/Magnesium), atau Tidak terlihat gejala defisiensi nutrisi",',
+                                    '  "handling_recommendations": ["Langkah penanganan 1", "Langkah penanganan 2", "Langkah penanganan 3"],',
+                                    '  "summary": "Ringkasan analisis 2-3 kalimat yang ramah dan praktis dalam Bahasa Indonesia"',
+                                    '}',
+                                    'Aturan ketat:',
+                                    '1. Jika objek utama BUKAN tanaman (misal manusia, benda mati, bangunan, hewan, atau hanya tanah kosong tanpa tanaman), set "is_plant": false dan jelaskan singkat di "summary".',
+                                    '2. Jangan mengklaim dapat mengukur kandungan pH/NPK kimia tanah dari foto.',
                                 ]),
                             ],
                         ],
                     ],
                 ],
                 'max_tokens' => 1000,
+                'response_format' => ['type' => 'json_object'],
             ]);
 
         if ($response->failed()) {
@@ -64,22 +74,91 @@ class GroqAiService
             throw new RuntimeException($errorMsg ?: 'Gagal berkomunikasi dengan Groq AI.');
         }
 
-        $text = $response->json('choices.0.message.content');
+        $content = (string) $response->json('choices.0.message.content', '');
+        $parsed = json_decode($content, true);
 
-        if (! is_string($text) || trim($text) === '') {
-            throw new RuntimeException('Respons AI kosong.');
+        if (! is_array($parsed)) {
+            throw new RuntimeException('Respons AI tidak berformat JSON yang valid.');
         }
 
-        return $text;
+        return [
+            'is_plant' => (bool) ($parsed['is_plant'] ?? true),
+            'plant_name' => (string) ($parsed['plant_name'] ?? 'Tanaman Tidak Dikenali'),
+            'leaf_condition' => (string) ($parsed['leaf_condition'] ?? 'Perlu Pemeriksaan'),
+            'disease_indication' => (string) ($parsed['disease_indication'] ?? 'Tidak ada indikasi khusus'),
+            'nutrient_deficiency' => (string) ($parsed['nutrient_deficiency'] ?? 'Tidak terlihat defisiensi jelas'),
+            'handling_recommendations' => is_array($parsed['handling_recommendations'] ?? null)
+                ? array_values($parsed['handling_recommendations'])
+                : [],
+            'summary' => (string) ($parsed['summary'] ?? ''),
+            'raw_response' => $content,
+        ];
     }
 
     /**
-     * Generate 5 multiple-choice agricultural quiz questions via Groq LLM.
-     *
-     * @return array<int, array<string, mixed>>
+     * Backward-compatible plant vision method returning formatted text.
      */
-    public function generateQuiz(): array
+    public function analyzeImage(string $base64, string $mediaType): string
     {
+        $structured = $this->analyzePlantStructured($base64, $mediaType);
+
+        if (! $structured['is_plant']) {
+            return 'ERROR: BUKAN_TANAMAN';
+        }
+
+        $steps = implode("\n- ", $structured['handling_recommendations']);
+
+        return implode("\n\n", array_filter([
+            "Jenis Tanaman: {$structured['plant_name']}",
+            "Kondisi Daun: {$structured['leaf_condition']}",
+            "Indikasi Penyakit/Hama: {$structured['disease_indication']}",
+            "Gejala Nutrisi: {$structured['nutrient_deficiency']}",
+            $steps !== '' ? "Rekomendasi Penanganan:\n- {$steps}" : null,
+            $structured['summary'] !== '' ? "Ringkasan:\n{$structured['summary']}" : null,
+        ]));
+    }
+
+    /**
+     * Recommend suitable crops based on MANUAL soil characteristic inputs (pH, texture, moisture, drainage, sunlight).
+     *
+     * @param  array<string, mixed>  $soilParams
+     * @return array<string, mixed>
+     */
+    public function recommendPlantsForSoil(array $soilParams): array
+    {
+        $prompt = sprintf(
+            <<<'PROMPT'
+Berdasarkan data input manual karakteristik tanah greenhouse berikut:
+- pH Tanah: %s
+- Tekstur Tanah / Media: %s
+- Tingkat Kelembapan: %s
+- Drainase: %s
+- Paparan Sinar Matahari: %s
+- Catatan Tambahan: %s
+
+Berikan rekomendasi jenis tanaman yang cocok ditanam beserta penyiapan media tanam.
+Kembalikan HANYA JSON murni dengan struktur:
+{
+  "soil_summary": "Penilaian singkat kondisi tanah berdasarkan data input manual",
+  "recommended_plants": [
+    {
+      "name": "Nama Tanaman",
+      "suitability": "Sangat Cocok / Cocok",
+      "reason": "Alasan agronomi singkat",
+      "media_tips": "Tips penyesuaian media/perawatan awal"
+    }
+  ],
+  "soil_improvement_tips": ["Tips perbaikan media 1", "Tips perbaikan media 2"]
+}
+PROMPT,
+            $soilParams['soil_ph'],
+            $soilParams['soil_texture'],
+            $soilParams['soil_moisture_level'],
+            $soilParams['drainage'],
+            $soilParams['sunlight_exposure'],
+            $soilParams['notes'] ?? '-'
+        );
+
         $response = Http::withToken($this->apiKey())
             ->timeout(45)
             ->post($this->endpoint(), [
@@ -87,21 +166,11 @@ class GroqAiService
                 'messages' => [
                     [
                         'role' => 'system',
-                        'content' => 'Anda adalah pakar pertanian dan edukasi. Tugas Anda adalah membuat soal kuis yang edukatif dan menarik.',
+                        'content' => 'Anda adalah ahli agronomi greenhouse. Berikan analisis berbasis data parameter tanah manual yang diberikan pengguna secara akurat dalam Bahasa Indonesia.',
                     ],
                     [
                         'role' => 'user',
-                        'content' => <<<'PROMPT'
-Buatlah 5 soal kuis pilihan ganda tentang pertanian (budidaya tanaman, teknologi pertanian, pupuk, hama, dll) dalam format JSON murni.
-Format harus berupa JSON object dengan key "questions" berisi array of objects berstruktur:
-{
-  "q": "Pertanyaan dalam Bahasa Indonesia",
-  "a": ["Pilihan A", "Pilihan B", "Pilihan C", "Pilihan D"],
-  "correct": 0,
-  "emoji": "🌿"
-}
-PENTING: Hanya berikan JSON murni tanpa penjelasan atau markdown.
-PROMPT,
+                        'content' => $prompt,
                     ],
                 ],
                 'response_format' => ['type' => 'json_object'],
@@ -109,26 +178,25 @@ PROMPT,
 
         if ($response->failed()) {
             $errorMsg = $response->json('error.message') ?? $response->body();
-            throw new RuntimeException($errorMsg ?: 'Gagal menghasilkan kuis dari AI.');
+            throw new RuntimeException($errorMsg ?: 'Gagal menghasilkan rekomendasi tanaman dari AI.');
         }
 
         $content = (string) $response->json('choices.0.message.content', '');
         $parsed = json_decode($content, true);
 
         if (! is_array($parsed)) {
-            throw new RuntimeException('Gagal memproses format kuis dari AI.');
+            throw new RuntimeException('Format rekomendasi tanah dari AI tidak valid.');
         }
 
-        if (array_is_list($parsed)) {
-            return $parsed;
-        }
-
-        $questions = $parsed['questions'] ?? $parsed['quizzes'] ?? reset($parsed);
-
-        if (! is_array($questions)) {
-            throw new RuntimeException('Format soal kuis dari AI tidak valid.');
-        }
-
-        return array_values($questions);
+        return [
+            'soil_summary' => (string) ($parsed['soil_summary'] ?? ''),
+            'recommended_plants' => is_array($parsed['recommended_plants'] ?? null)
+                ? array_values($parsed['recommended_plants'])
+                : [],
+            'soil_improvement_tips' => is_array($parsed['soil_improvement_tips'] ?? null)
+                ? array_values($parsed['soil_improvement_tips'])
+                : [],
+            'raw_response' => $content,
+        ];
     }
 }

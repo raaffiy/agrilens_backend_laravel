@@ -2,24 +2,32 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\PaginatesQueries;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Module\StoreModuleRequest;
 use App\Http\Requests\Module\UpdateModuleRequest;
 use App\Models\Module;
 use App\Services\FileUploadService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class ModuleController extends Controller
 {
+    use PaginatesQueries;
+
     public function __construct(private readonly FileUploadService $fileUploadService)
     {
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $modules = Module::orderBy('id', 'asc')->get();
+        $query = Module::orderBy('id', 'asc');
 
-        return response()->json($modules);
+        if ($this->wantsPagination($request)) {
+            return response()->json($this->paginatedPayload($query, $request, 'modules', 12));
+        }
+
+        return response()->json($query->get());
     }
 
     public function byCategory(string $category): JsonResponse
@@ -69,6 +77,7 @@ class ModuleController extends Controller
             'success' => true,
             'message' => 'Modul berhasil ditambahkan',
             'id' => $module->id,
+            'module' => $module,
         ], 201);
     }
 
@@ -109,6 +118,7 @@ class ModuleController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Modul berhasil diperbarui',
+            'module' => $module->fresh(),
         ]);
     }
 

@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             ModuleSeeder::class,
             NewsSeeder::class,
             DiscussionSeeder::class,
+            GreenhouseMarketplaceSeeder::class,
         ]);
     }
 }

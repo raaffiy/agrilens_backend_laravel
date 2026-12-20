@@ -2,29 +2,38 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\PaginatesQueries;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Discussion\StoreDiscussionRequest;
 use App\Http\Requests\Discussion\UpdateDiscussionRequest;
 use App\Models\Discussion;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class DiscussionController extends Controller
 {
-    public function index(): JsonResponse
-    {
-        $discussions = Discussion::orderBy('created_at', 'desc')
-            ->orderBy('id', 'desc')
-            ->get();
+    use PaginatesQueries;
 
-        return response()->json($discussions);
+    public function index(Request $request): JsonResponse
+    {
+        $query = Discussion::with('user:id,nama,role')
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc');
+
+        if ($this->wantsPagination($request)) {
+            return response()->json($this->paginatedPayload($query, $request, 'discussions', 15));
+        }
+
+        return response()->json($query->get());
     }
 
     public function store(StoreDiscussionRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $authUser = $request->user('sanctum');
 
         $discussion = Discussion::create([
-            'user_id' => $validated['user_id'] ?? $validated['userId'] ?? null,
+            'user_id' => $authUser?->id ?? $validated['user_id'] ?? $validated['userId'] ?? null,
             'content' => $validated['content'],
         ]);
 
