@@ -10,7 +10,6 @@ use App\Models\GreenhousePlant;
 use App\Services\CareRecommendationService;
 use App\Services\FileUploadService;
 use App\Services\GeminiAiService;
-use App\Services\GroqAiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -24,17 +23,9 @@ class AiController extends Controller
 
     public function __construct(
         private readonly GeminiAiService $geminiAiService,
-        private readonly GroqAiService $groqAiService,
         private readonly CareRecommendationService $recommendationService,
         private readonly FileUploadService $fileUploadService
     ) {
-    }
-
-    private function aiService(): GeminiAiService|GroqAiService
-    {
-        return trim((string) config('services.gemini.api_key')) !== ''
-            ? $this->geminiAiService
-            : $this->groqAiService;
     }
 
     /**
@@ -44,7 +35,7 @@ class AiController extends Controller
     {
         try {
             $validated = $request->validated();
-            $text = $this->aiService()->analyzeImage(
+            $text = $this->geminiAiService->analyzeImage(
                 $validated['base64'],
                 $validated['mediaType']
             );
@@ -73,7 +64,7 @@ class AiController extends Controller
         ]);
 
         try {
-            $result = $this->aiService()->analyzePlantStructured(
+            $result = $this->geminiAiService->analyzePlantStructured(
                 $validated['base64'],
                 $validated['mediaType']
             );
@@ -153,7 +144,7 @@ class AiController extends Controller
         ]);
 
         try {
-            $result = $this->aiService()->recommendPlantsForSoil($validated);
+            $result = $this->geminiAiService->recommendPlantsForSoil($validated);
             $user = $request->user('sanctum');
 
             $imagePath = null;

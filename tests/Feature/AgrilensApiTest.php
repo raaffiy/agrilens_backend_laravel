@@ -394,45 +394,49 @@ class AgrilensApiTest extends TestCase
     {
         Storage::fake('public');
         config([
-            'services.gemini.api_key' => null,
-            'services.groq.api_key' => 'test-key',
+            'services.gemini.api_key' => 'AIzaTestGeminiKey',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
         ]);
 
         Http::fake([
-            'https://api.groq.com/*' => Http::sequence()
+            'https://generativelanguage.googleapis.com/*' => Http::sequence()
                 ->push([
-                    'choices' => [[
-                        'message' => [
-                            'content' => json_encode([
-                                'is_plant' => true,
-                                'plant_name' => 'Tomat',
-                                'leaf_condition' => 'Daun Menguning di Bagian Bawah',
-                                'disease_indication' => 'Indikasi awal bercak daun',
-                                'nutrient_deficiency' => 'Kemungkinan defisiensi Nitrogen (N)',
-                                'handling_recommendations' => [
-                                    'Pangkas daun yang menguning parah',
-                                    'Berikan pupuk kaya nitrogen organik',
-                                ],
-                                'summary' => 'Tanaman tomat menunjukkan gejala kekurangan nitrogen dan bercak ringan.',
-                            ]),
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'is_plant' => true,
+                                    'plant_name' => 'Tomat',
+                                    'leaf_condition' => 'Daun Menguning di Bagian Bawah',
+                                    'disease_indication' => 'Indikasi awal bercak daun',
+                                    'nutrient_deficiency' => 'Kemungkinan defisiensi Nitrogen (N)',
+                                    'handling_recommendations' => [
+                                        'Pangkas daun yang menguning parah',
+                                        'Berikan pupuk kaya nitrogen organik',
+                                    ],
+                                    'summary' => 'Tanaman tomat menunjukkan gejala kekurangan nitrogen dan bercak ringan.',
+                                ]),
+                            ]],
                         ],
                     ]],
                 ])
                 ->push([
-                    'choices' => [[
-                        'message' => [
-                            'content' => json_encode([
-                                'soil_summary' => 'Tanah lempung dengan pH netral 6.5 sangat ideal untuk hortikultura.',
-                                'recommended_plants' => [
-                                    [
-                                        'name' => 'Cabai Merah',
-                                        'suitability' => 'Sangat Cocok',
-                                        'reason' => 'pH netral dan drainase baik mendukung pertumbuhan akar.',
-                                        'media_tips' => 'Tambahkan kompos matang 20%.',
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'soil_summary' => 'Tanah lempung dengan pH netral 6.5 sangat ideal untuk hortikultura.',
+                                    'recommended_plants' => [
+                                        [
+                                            'name' => 'Cabai Merah',
+                                            'suitability' => 'Sangat Cocok',
+                                            'reason' => 'pH netral dan drainase baik mendukung pertumbuhan akar.',
+                                            'media_tips' => 'Tambahkan kompos matang 20%.',
+                                        ],
                                     ],
-                                ],
-                                'soil_improvement_tips' => ['Jaga kelembapan stabil 60%.'],
-                            ]),
+                                    'soil_improvement_tips' => ['Jaga kelembapan stabil 60%.'],
+                                ]),
+                            ]],
                         ],
                     ]],
                 ]),
@@ -454,87 +458,14 @@ class AgrilensApiTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('analysis.plant_name', 'Tomat')
-            ->assertJsonPath('recommendation_created.source', 'ai_camera');
-
-        $this->postJson('/api/ai/recommend-soil-plants', [
-            'soil_ph' => 6.5,
-            'soil_texture' => 'lempung',
-            'soil_moisture_level' => 'lembap',
-            'drainage' => 'baik',
-            'sunlight_exposure' => 'penuh',
-        ])
-            ->assertOk()
-            ->assertJsonPath('result.recommended_plants.0.name', 'Cabai Merah');
-    }
-
-    public function test_gemini_ai_camera_and_soil_recommendation_when_configured(): void
-    {
-        Storage::fake('public');
-        config([
-            'services.gemini.api_key' => 'AIzaTestGeminiKey',
-            'services.gemini.model' => 'gemini-3.5-flash-lite',
-            'services.groq.api_key' => null,
-        ]);
-
-        Http::fake([
-            'https://generativelanguage.googleapis.com/*' => Http::sequence()
-                ->push([
-                    'candidates' => [[
-                        'content' => [
-                            'parts' => [[
-                                'text' => json_encode([
-                                    'is_plant' => true,
-                                    'plant_name' => 'Cabai Rawit',
-                                    'leaf_condition' => 'Daun Hijau Sehat',
-                                    'disease_indication' => 'Tidak ada indikasi penyakit yang terlihat',
-                                    'nutrient_deficiency' => 'Tidak terlihat gejala defisiensi nutrisi',
-                                    'handling_recommendations' => [
-                                        'Pertahankan penyiraman rutin pagi hari',
-                                    ],
-                                    'summary' => 'Tanaman cabai rawit tampak sehat dan terawat.',
-                                ]),
-                            ]],
-                        ],
-                    ]],
-                ])
-                ->push([
-                    'candidates' => [[
-                        'content' => [
-                            'parts' => [[
-                                'text' => json_encode([
-                                    'soil_summary' => 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.',
-                                    'recommended_plants' => [
-                                        [
-                                            'name' => 'Selada Romaine',
-                                            'suitability' => 'Sangat Cocok',
-                                            'reason' => 'Media porous dan pH ideal untuk pertumbuhan akar.',
-                                            'media_tips' => 'Tambahkan nutrisi hidroponik/POC berkala.',
-                                        ],
-                                    ],
-                                    'soil_improvement_tips' => ['Jaga kelembapan merata.'],
-                                ]),
-                            ]],
-                        ],
-                    ]],
-                ]),
-        ]);
-
-        $buyer = User::factory()->create(['role' => 'buyer']);
-        Sanctum::actingAs($buyer);
-
-        $this->postJson('/api/ai/analyze-plant', [
-            'base64' => base64_encode('fake-image'),
-            'mediaType' => 'image/jpeg',
-        ])
-            ->assertOk()
-            ->assertJsonPath('analysis.plant_name', 'Cabai Rawit')
-            ->assertJsonPath('diagnosis.parsed_result.summary', 'Tanaman cabai rawit tampak sehat dan terawat.');
+            ->assertJsonPath('recommendation_created.source', 'ai_camera')
+            ->assertJsonPath('diagnosis.parsed_result.summary', 'Tanaman tomat menunjukkan gejala kekurangan nitrogen dan bercak ringan.');
 
         $soilPhoto = UploadedFile::fake()->image('soil-condition.png', 200, 200);
 
         $soilRes = $this->post('/api/ai/recommend-soil-plants', [
-            'soil_ph' => 6.2,
-            'soil_texture' => 'cocopeat_sekam',
+            'soil_ph' => 6.5,
+            'soil_texture' => 'lempung',
             'soil_moisture_level' => 'lembap',
             'drainage' => 'baik',
             'sunlight_exposure' => 'penuh',
@@ -542,9 +473,9 @@ class AgrilensApiTest extends TestCase
             'photo' => $soilPhoto,
         ], ['Accept' => 'application/json'])
             ->assertOk()
-            ->assertJsonPath('result.recommended_plants.0.name', 'Selada Romaine')
-            ->assertJsonPath('diagnosis.parsed_result.soil_summary', 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.')
-            ->assertJsonPath('diagnosis.parsed_result.soil_improvement_tips.0', 'Jaga kelembapan merata.');
+            ->assertJsonPath('result.recommended_plants.0.name', 'Cabai Merah')
+            ->assertJsonPath('diagnosis.parsed_result.soil_summary', 'Tanah lempung dengan pH netral 6.5 sangat ideal untuk hortikultura.')
+            ->assertJsonPath('diagnosis.parsed_result.soil_improvement_tips.0', 'Jaga kelembapan stabil 60%.');
 
         $imagePath = $soilRes->json('diagnosis.image_path');
         $this->assertNotEmpty($imagePath);
@@ -552,8 +483,8 @@ class AgrilensApiTest extends TestCase
 
         $this->getJson('/api/ai/diagnoses')
             ->assertOk()
-            ->assertJsonFragment(['soil_summary' => 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.'])
-            ->assertJsonFragment(['summary' => 'Tanaman cabai rawit tampak sehat dan terawat.']);
+            ->assertJsonFragment(['soil_summary' => 'Tanah lempung dengan pH netral 6.5 sangat ideal untuk hortikultura.'])
+            ->assertJsonFragment(['summary' => 'Tanaman tomat menunjukkan gejala kekurangan nitrogen dan bercak ringan.']);
     }
 
     public function test_marketplace_cod_gate_1_to_4_and_admin_management(): void
