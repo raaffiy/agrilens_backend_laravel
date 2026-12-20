@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\PaginatesQueries;
 use App\Http\Controllers\Controller;
 use App\Models\GreenhousePlant;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\SellerProfile;
 use App\Services\FileUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class MarketplaceController extends Controller
 {
@@ -115,7 +117,7 @@ class MarketplaceController extends Controller
                 'slug' => Str::slug("kebun-{$user->nama}-{$user->id}"),
                 'bio' => 'Menyediakan tanaman hasil budidaya greenhouse sehat dan berkualitas.',
                 'phone' => $user->phone,
-                'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                'supported_gates' => Order::GATES,
             ]
         );
 
@@ -133,7 +135,7 @@ class MarketplaceController extends Controller
             [
                 'store_name' => "Kebun {$user->nama}",
                 'slug' => Str::slug("kebun-{$user->nama}-{$user->id}"),
-                'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                'supported_gates' => Order::GATES,
             ]
         );
 
@@ -143,7 +145,7 @@ class MarketplaceController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:255'],
             'supported_gates' => ['nullable', 'array'],
-            'supported_gates.*' => ['string', 'in:gate_1,gate_2,gate_3,gate_4'],
+            'supported_gates.*' => ['string', Rule::in(Order::GATES)],
         ]);
 
         if ($request->hasFile('logo')) {
@@ -168,7 +170,7 @@ class MarketplaceController extends Controller
             'phone' => $resolvedPhone,
             'address' => $validated['address'] ?? $profile->address,
             'logo' => $validated['logo'] ?? $profile->logo,
-            'supported_gates' => $validated['supported_gates'] ?? $profile->supported_gates ?? ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+            'supported_gates' => $validated['supported_gates'] ?? $profile->supported_gates ?? Order::GATES,
         ]);
 
         return response()->json([
@@ -206,7 +208,7 @@ class MarketplaceController extends Controller
             [
                 'store_name' => "Kebun {$user->nama}",
                 'slug' => Str::slug("kebun-{$user->nama}-{$user->id}"),
-                'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                'supported_gates' => Order::GATES,
             ]
         );
 

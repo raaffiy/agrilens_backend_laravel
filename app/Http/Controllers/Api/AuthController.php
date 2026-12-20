@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
+use App\Models\Order;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Services\FileUploadService;
@@ -86,7 +87,7 @@ class AuthController extends Controller
                 'phone' => $validated['phone'] ?? $user->phone,
                 'address' => $validated['address'] ?? null,
                 'logo' => $logoPath,
-                'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                'supported_gates' => Order::GATES,
                 'verification_status' => 'pending',
                 'rejection_reason' => null,
             ]);

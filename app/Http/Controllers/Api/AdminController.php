@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Discussion;
 use App\Models\Module;
 use App\Models\News;
+use App\Models\Order;
 use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -99,7 +100,7 @@ class AdminController extends Controller
                     'store_name' => "Kebun {$target->nama}",
                     'slug' => Str::slug("kebun-{$target->nama}-{$target->id}"),
                     'phone' => $target->phone,
-                    'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                    'supported_gates' => Order::GATES,
                     'verification_status' => 'approved',
                     'verified_at' => now(),
                     'verified_by' => $request->user()->id,

@@ -106,14 +106,14 @@ class OrderController extends Controller
                     ];
                 }
 
-                $gateNum = str_replace('gate_', 'G', $validated['gate_code']);
+                $gatePrefix = Order::pickupPrefix($validated['gate_code']);
                 $order = Order::create([
                     'order_code' => 'AGL-' . now()->format('Ymd') . '-' . Str::upper(Str::random(5)),
                     'buyer_id' => $user->id,
                     'seller_id' => $seller->id,
                     'gate_code' => $validated['gate_code'],
                     'meetup_note' => $validated['meetup_note'] ?? null,
-                    'pickup_code' => strtoupper($gateNum) . '-' . Str::upper(Str::random(4)),
+                    'pickup_code' => $gatePrefix . '-' . Str::upper(Str::random(4)),
                     'payment_method' => 'cod',
                     'payment_status' => 'unpaid',
                     'buyer_phone' => $validated['buyer_phone'],

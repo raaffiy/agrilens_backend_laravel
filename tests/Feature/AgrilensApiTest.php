@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Discussion;
 use App\Models\Module;
 use App\Models\News;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\SellerProfile;
 use App\Models\User;
@@ -30,8 +31,8 @@ class AgrilensApiTest extends TestCase
             'slug' => Str::slug("kebun-{$seller->nama}-{$seller->id}"),
             'bio' => 'Toko greenhouse terverifikasi.',
             'phone' => $seller->phone ?? '081200009999',
-            'address' => 'Blok A Greenhouse',
-            'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+            'address' => 'Kawasan Telkom University',
+            'supported_gates' => Order::GATES,
             'verification_status' => 'approved',
             'verified_at' => now(),
         ]);
@@ -475,7 +476,7 @@ class AgrilensApiTest extends TestCase
             'store_name' => 'Tani Sejahtera',
             'bio' => 'Bibit greenhouse unggulan',
             'phone' => '081200001111',
-            'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+            'supported_gates' => Order::GATES,
         ])->assertOk();
 
         $prodRes = $this->postJson('/api/seller/products', [
@@ -514,7 +515,7 @@ class AgrilensApiTest extends TestCase
         ])->assertForbidden();
         $this->getJson('/api/orders')->assertForbidden();
 
-        // Buyer checks out via Gate 2 COD
+        // Buyer checks out via Gate 2 Telkom University & Indomaret Fresh Podomoro Park COD
         Sanctum::actingAs($buyer);
         $orderRes = $this->postJson('/api/orders', [
             'seller_id' => $sellerId,
@@ -546,12 +547,14 @@ class AgrilensApiTest extends TestCase
         Sanctum::actingAs($buyer);
         $order2Id = $this->postJson('/api/orders', [
             'seller_id' => $sellerId,
-            'gate_code' => 'gate_4',
+            'gate_code' => 'indomaret_podomoro',
             'buyer_phone' => '081399998888',
             'items' => [
                 ['product_id' => $productId, 'quantity' => 2],
             ],
-        ])->assertCreated()->json('order.id');
+        ])->assertCreated()
+            ->assertJsonPath('order.gate_code', 'indomaret_podomoro')
+            ->json('order.id');
 
         $this->assertEquals(5, Product::findOrFail($productId)->stock);
 

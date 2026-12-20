@@ -11,7 +11,25 @@ class Order extends Model
 {
     use HasFactory;
 
-    public const GATES = ['gate_1', 'gate_2', 'gate_3', 'gate_4'];
+    public const GATES = [
+        'gate_1',
+        'gate_2',
+        'gate_3',
+        'indomaret_podomoro',
+        'alfamidi_podomoro',
+    ];
+
+    public static function pickupPrefix(string $gateCode): string
+    {
+        return match ($gateCode) {
+            'gate_1' => 'G1',
+            'gate_2' => 'G2',
+            'gate_3' => 'G3',
+            'indomaret_podomoro' => 'IDM',
+            'alfamidi_podomoro' => 'AFM',
+            default => 'COD',
+        };
+    }
 
     protected $fillable = [
         'order_code',

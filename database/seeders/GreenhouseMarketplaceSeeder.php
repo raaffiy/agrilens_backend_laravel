@@ -63,7 +63,7 @@ class GreenhouseMarketplaceSeeder extends Seeder
                 'estimated_harvest_at' => now()->addDays(3)->toDateString(),
                 'quantity' => 80,
                 'status' => 'ready_harvest',
-                'notes' => 'Siap dipanen dan dipasarkan melalui Gate 1-4.',
+                'notes' => 'Siap dipanen dan dipasarkan melalui titik temu COD kawasan Telkom University.',
             ]
         );
 
@@ -176,8 +176,8 @@ class GreenhouseMarketplaceSeeder extends Seeder
                 'slug' => 'kebun-hijau-nusantara-' . $seller->id,
                 'bio' => 'Menyediakan bibit & tanaman produktif sehat langsung dari greenhouse terpantau.',
                 'phone' => '081298765432',
-                'address' => 'Kompleks Greenhouse AgriLens Blok A',
-                'supported_gates' => ['gate_1', 'gate_2', 'gate_3', 'gate_4'],
+                'address' => 'Kawasan Telkom University, Terusan Buah Batu, Bandung',
+                'supported_gates' => Order::GATES,
                 'verification_status' => 'approved',
                 'rejection_reason' => null,
                 'verified_at' => now(),
