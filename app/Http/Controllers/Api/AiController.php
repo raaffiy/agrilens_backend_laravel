@@ -8,6 +8,8 @@ use App\Http\Requests\Ai\AnalyzeImageRequest;
 use App\Models\AiDiagnosis;
 use App\Models\GreenhousePlant;
 use App\Services\CareRecommendationService;
+use App\Services\FileUploadService;
+use App\Services\GeminiAiService;
 use App\Services\GroqAiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,9 +23,18 @@ class AiController extends Controller
     use PaginatesQueries;
 
     public function __construct(
+        private readonly GeminiAiService $geminiAiService,
         private readonly GroqAiService $groqAiService,
-        private readonly CareRecommendationService $recommendationService
+        private readonly CareRecommendationService $recommendationService,
+        private readonly FileUploadService $fileUploadService
     ) {
+    }
+
+    private function aiService(): GeminiAiService|GroqAiService
+    {
+        return trim((string) config('services.gemini.api_key')) !== ''
+            ? $this->geminiAiService
+            : $this->groqAiService;
     }
 
     /**
@@ -33,7 +44,7 @@ class AiController extends Controller
     {
         try {
             $validated = $request->validated();
-            $text = $this->groqAiService->analyzeImage(
+            $text = $this->aiService()->analyzeImage(
                 $validated['base64'],
                 $validated['mediaType']
             );
@@ -62,7 +73,7 @@ class AiController extends Controller
         ]);
 
         try {
-            $result = $this->groqAiService->analyzePlantStructured(
+            $result = $this->aiService()->analyzePlantStructured(
                 $validated['base64'],
                 $validated['mediaType']
             );
@@ -91,7 +102,17 @@ class AiController extends Controller
                 'leaf_condition' => $result['leaf_condition'],
                 'disease_indication' => $result['disease_indication'],
                 'nutrient_deficiency' => $result['nutrient_deficiency'],
+                'summary' => $result['summary'] ?? null,
                 'recommendations' => $result['handling_recommendations'],
+                'result_details' => [
+                    'is_plant' => $result['is_plant'],
+                    'plant_name' => $result['plant_name'],
+                    'leaf_condition' => $result['leaf_condition'],
+                    'disease_indication' => $result['disease_indication'],
+                    'nutrient_deficiency' => $result['nutrient_deficiency'],
+                    'handling_recommendations' => $result['handling_recommendations'],
+                    'summary' => $result['summary'] ?? '',
+                ],
                 'raw_response' => $result['raw_response'],
             ]);
 
@@ -126,17 +147,46 @@ class AiController extends Controller
             'drainage' => ['required', 'string', Rule::in(['baik', 'sedang', 'buruk'])],
             'sunlight_exposure' => ['required', 'string', Rule::in(['penuh', 'parsial', 'teduh'])],
             'notes' => ['nullable', 'string', 'max:500'],
+            'photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'base64' => ['nullable', 'string'],
+            'mediaType' => ['nullable', 'string', 'max:100'],
         ]);
 
         try {
-            $result = $this->groqAiService->recommendPlantsForSoil($validated);
+            $result = $this->aiService()->recommendPlantsForSoil($validated);
             $user = $request->user('sanctum');
+
+            $imagePath = null;
+            if ($request->hasFile('photo')) {
+                $imagePath = $this->fileUploadService->uploadImage($request->file('photo'), 'ai');
+            } elseif (! empty($validated['base64'])) {
+                $imagePath = $this->storeBase64Image(
+                    $validated['base64'],
+                    $validated['mediaType'] ?? 'image/jpeg'
+                );
+            }
+
+            $inputPayload = [
+                'soil_ph' => (float) $validated['soil_ph'],
+                'soil_texture' => $validated['soil_texture'],
+                'soil_moisture_level' => $validated['soil_moisture_level'],
+                'drainage' => $validated['drainage'],
+                'sunlight_exposure' => $validated['sunlight_exposure'],
+                'notes' => $validated['notes'] ?? null,
+            ];
 
             $diagnosis = AiDiagnosis::create([
                 'user_id' => $user?->id,
                 'mode' => 'soil_manual',
-                'input_payload' => $validated,
+                'image_path' => $imagePath,
+                'input_payload' => $inputPayload,
+                'summary' => $result['soil_summary'] ?? null,
                 'recommendations' => $result['recommended_plants'],
+                'result_details' => [
+                    'soil_summary' => $result['soil_summary'] ?? '',
+                    'recommended_plants' => $result['recommended_plants'] ?? [],
+                    'soil_improvement_tips' => $result['soil_improvement_tips'] ?? [],
+                ],
                 'raw_response' => $result['raw_response'],
             ]);
 

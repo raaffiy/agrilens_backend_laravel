@@ -393,7 +393,10 @@ class AgrilensApiTest extends TestCase
     public function test_ai_camera_structured_plant_analysis_and_manual_soil_recommendation(): void
     {
         Storage::fake('public');
-        config(['services.groq.api_key' => 'test-key']);
+        config([
+            'services.gemini.api_key' => null,
+            'services.groq.api_key' => 'test-key',
+        ]);
 
         Http::fake([
             'https://api.groq.com/*' => Http::sequence()
@@ -462,6 +465,95 @@ class AgrilensApiTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('result.recommended_plants.0.name', 'Cabai Merah');
+    }
+
+    public function test_gemini_ai_camera_and_soil_recommendation_when_configured(): void
+    {
+        Storage::fake('public');
+        config([
+            'services.gemini.api_key' => 'AIzaTestGeminiKey',
+            'services.gemini.model' => 'gemini-3.5-flash-lite',
+            'services.groq.api_key' => null,
+        ]);
+
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'is_plant' => true,
+                                    'plant_name' => 'Cabai Rawit',
+                                    'leaf_condition' => 'Daun Hijau Sehat',
+                                    'disease_indication' => 'Tidak ada indikasi penyakit yang terlihat',
+                                    'nutrient_deficiency' => 'Tidak terlihat gejala defisiensi nutrisi',
+                                    'handling_recommendations' => [
+                                        'Pertahankan penyiraman rutin pagi hari',
+                                    ],
+                                    'summary' => 'Tanaman cabai rawit tampak sehat dan terawat.',
+                                ]),
+                            ]],
+                        ],
+                    ]],
+                ])
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'soil_summary' => 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.',
+                                    'recommended_plants' => [
+                                        [
+                                            'name' => 'Selada Romaine',
+                                            'suitability' => 'Sangat Cocok',
+                                            'reason' => 'Media porous dan pH ideal untuk pertumbuhan akar.',
+                                            'media_tips' => 'Tambahkan nutrisi hidroponik/POC berkala.',
+                                        ],
+                                    ],
+                                    'soil_improvement_tips' => ['Jaga kelembapan merata.'],
+                                ]),
+                            ]],
+                        ],
+                    ]],
+                ]),
+        ]);
+
+        $buyer = User::factory()->create(['role' => 'buyer']);
+        Sanctum::actingAs($buyer);
+
+        $this->postJson('/api/ai/analyze-plant', [
+            'base64' => base64_encode('fake-image'),
+            'mediaType' => 'image/jpeg',
+        ])
+            ->assertOk()
+            ->assertJsonPath('analysis.plant_name', 'Cabai Rawit')
+            ->assertJsonPath('diagnosis.parsed_result.summary', 'Tanaman cabai rawit tampak sehat dan terawat.');
+
+        $soilPhoto = UploadedFile::fake()->image('soil-condition.png', 200, 200);
+
+        $soilRes = $this->post('/api/ai/recommend-soil-plants', [
+            'soil_ph' => 6.2,
+            'soil_texture' => 'cocopeat_sekam',
+            'soil_moisture_level' => 'lembap',
+            'drainage' => 'baik',
+            'sunlight_exposure' => 'penuh',
+            'notes' => 'Polybag 30cm',
+            'photo' => $soilPhoto,
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('result.recommended_plants.0.name', 'Selada Romaine')
+            ->assertJsonPath('diagnosis.parsed_result.soil_summary', 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.')
+            ->assertJsonPath('diagnosis.parsed_result.soil_improvement_tips.0', 'Jaga kelembapan merata.');
+
+        $imagePath = $soilRes->json('diagnosis.image_path');
+        $this->assertNotEmpty($imagePath);
+        Storage::disk('public')->assertExists(ltrim((string) $imagePath, '/'));
+
+        $this->getJson('/api/ai/diagnoses')
+            ->assertOk()
+            ->assertJsonFragment(['soil_summary' => 'Cocopeat sekam pH 6.2 cocok untuk sayuran daun.'])
+            ->assertJsonFragment(['summary' => 'Tanaman cabai rawit tampak sehat dan terawat.']);
     }
 
     public function test_marketplace_cod_gate_1_to_4_and_admin_management(): void
