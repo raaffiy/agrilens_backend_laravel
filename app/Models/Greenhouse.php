@@ -18,6 +18,7 @@ class Greenhouse extends Model
         'location',
         'area_m2',
         'description',
+        'image',
         'target_temp_min',
         'target_temp_max',
         'target_humidity_min',

@@ -292,10 +292,25 @@ class AgrilensApiTest extends TestCase
 
     public function test_greenhouse_monitoring_care_recommendations_and_iot_ready_ingestion(): void
     {
+        Storage::fake('public');
+
         $seller = $this->createVerifiedSeller();
         Sanctum::actingAs($seller);
 
-        $ghRes = $this->postJson('/api/greenhouses', [
+        // Creating a greenhouse without an image must fail validation
+        $this->postJson('/api/greenhouses', [
+            'name' => 'Greenhouse Tanpa Foto',
+            'location' => 'Blok A',
+        ])->assertStatus(422)->assertJsonValidationErrors(['image']);
+
+        // Creating with non-image file must fail validation
+        $this->post('/api/greenhouses', [
+            'name' => 'Greenhouse Format Salah',
+            'location' => 'Blok A',
+            'image' => UploadedFile::fake()->create('dokumen.pdf', 100, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['image']);
+
+        $ghRes = $this->post('/api/greenhouses', [
             'name' => 'Greenhouse Melati',
             'location' => 'Blok B2',
             'area_m2' => 80,
@@ -305,9 +320,51 @@ class AgrilensApiTest extends TestCase
             'target_humidity_max' => 80,
             'target_ph_min' => 5.5,
             'target_ph_max' => 7.0,
-        ])->assertCreated();
+            'image' => UploadedFile::fake()->image('melati-gh.jpg', 640, 480),
+        ], ['Accept' => 'application/json'])->assertCreated();
 
         $ghId = $ghRes->json('greenhouse.id');
+        $firstImagePath = $ghRes->json('greenhouse.image');
+        $this->assertNotEmpty($firstImagePath);
+        Storage::disk('public')->assertExists(ltrim($firstImagePath, '/'));
+
+        // Updating without re-uploading preserves existing image
+        $this->post("/api/greenhouses/{$ghId}", [
+            '_method' => 'PUT',
+            'name' => 'Greenhouse Melati Updated',
+            'location' => 'Blok B2',
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('greenhouse.name', 'Greenhouse Melati Updated')
+            ->assertJsonPath('greenhouse.image', $firstImagePath);
+
+        // Updating with new image replaces and deletes old image
+        $replaceRes = $this->post("/api/greenhouses/{$ghId}", [
+            '_method' => 'PUT',
+            'name' => 'Greenhouse Melati',
+            'location' => 'Blok B2',
+            'image' => UploadedFile::fake()->image('melati-v2.png', 800, 600),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $secondImagePath = $replaceRes->json('greenhouse.image');
+        $this->assertNotEquals($firstImagePath, $secondImagePath);
+        Storage::disk('public')->assertMissing(ltrim($firstImagePath, '/'));
+        Storage::disk('public')->assertExists(ltrim($secondImagePath, '/'));
+
+        // Legacy greenhouse with missing image must require upload on update
+        DB::table('greenhouses')->where('id', $ghId)->update(['image' => null]);
+        $this->post("/api/greenhouses/{$ghId}", [
+            '_method' => 'PUT',
+            'name' => 'Greenhouse Melati No Image',
+        ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['image']);
+
+        $restoreRes = $this->post("/api/greenhouses/{$ghId}", [
+            '_method' => 'PUT',
+            'name' => 'Greenhouse Melati',
+            'image' => UploadedFile::fake()->image('melati-v3.webp', 800, 600),
+        ], ['Accept' => 'application/json'])->assertOk();
+        $thirdImagePath = $restoreRes->json('greenhouse.image');
+        Storage::disk('public')->assertExists(ltrim($thirdImagePath, '/'));
 
         $plantRes = $this->postJson("/api/greenhouses/{$ghId}/plants", [
             'name' => 'Selada Hijau',
@@ -442,10 +499,16 @@ class AgrilensApiTest extends TestCase
                 ]),
         ]);
 
+        Storage::fake('public');
+
         $seller = $this->createVerifiedSeller();
         Sanctum::actingAs($seller);
 
-        $gh = $this->postJson('/api/greenhouses', ['name' => 'GH AI', 'location' => 'Blok C'])->json('greenhouse');
+        $gh = $this->post('/api/greenhouses', [
+            'name' => 'GH AI',
+            'location' => 'Blok C',
+            'image' => UploadedFile::fake()->image('gh-ai.jpg', 400, 300),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('greenhouse');
         $plant = $this->postJson("/api/greenhouses/{$gh['id']}/plants", [
             'name' => 'Tomat Cherry',
             'planted_at' => '2026-12-01',

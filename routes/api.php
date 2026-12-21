@@ -81,7 +81,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/greenhouses', [GreenhouseController::class, 'index']);
         Route::post('/greenhouses', [GreenhouseController::class, 'store']);
         Route::get('/greenhouses/{id}', [GreenhouseController::class, 'show'])->whereNumber('id');
-        Route::put('/greenhouses/{id}', [GreenhouseController::class, 'update'])->whereNumber('id');
+        Route::match(['put', 'post'], '/greenhouses/{id}', [GreenhouseController::class, 'update'])->whereNumber('id');
         Route::delete('/greenhouses/{id}', [GreenhouseController::class, 'destroy'])->whereNumber('id');
 
         Route::get('/greenhouses/{greenhouseId}/plants', [GreenhouseController::class, 'indexPlants'])->whereNumber('greenhouseId');

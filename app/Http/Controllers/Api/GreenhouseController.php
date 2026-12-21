@@ -57,18 +57,24 @@ class GreenhouseController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'location' => ['required', 'string', 'max:255'],
-            'area_m2' => ['nullable', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'target_temp_min' => ['nullable', 'numeric', 'min:0', 'max:60'],
-            'target_temp_max' => ['nullable', 'numeric', 'min:0', 'max:60'],
-            'target_humidity_min' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'target_humidity_max' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'target_ph_min' => ['nullable', 'numeric', 'min:0', 'max:14'],
-            'target_ph_max' => ['nullable', 'numeric', 'min:0', 'max:14'],
-        ]);
+        $validated = $request->validate(
+            [
+                'name' => ['required', 'string', 'max:255'],
+                'location' => ['required', 'string', 'max:255'],
+                'area_m2' => ['nullable', 'numeric', 'min:0'],
+                'description' => ['nullable', 'string'],
+                'image' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+                'target_temp_min' => ['nullable', 'numeric', 'min:0', 'max:60'],
+                'target_temp_max' => ['nullable', 'numeric', 'min:0', 'max:60'],
+                'target_humidity_min' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'target_humidity_max' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'target_ph_min' => ['nullable', 'numeric', 'min:0', 'max:14'],
+                'target_ph_max' => ['nullable', 'numeric', 'min:0', 'max:14'],
+            ],
+            $this->greenhouseImageMessages()
+        );
+
+        $imagePath = $this->fileUploadService->uploadImage($request->file('image'), 'greenhouses');
 
         $user = $request->user();
         $greenhouse = Greenhouse::create([
@@ -77,6 +83,7 @@ class GreenhouseController extends Controller
             'location' => $validated['location'],
             'area_m2' => $validated['area_m2'] ?? null,
             'description' => $validated['description'] ?? null,
+            'image' => $imagePath,
             'target_temp_min' => $validated['target_temp_min'] ?? 20,
             'target_temp_max' => $validated['target_temp_max'] ?? 32,
             'target_humidity_min' => $validated['target_humidity_min'] ?? 55,
@@ -124,19 +131,35 @@ class GreenhouseController extends Controller
             return $greenhouse;
         }
 
-        $validated = $request->validate([
-            'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'location' => ['sometimes', 'required', 'string', 'max:255'],
-            'area_m2' => ['nullable', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'target_temp_min' => ['nullable', 'numeric', 'min:0', 'max:60'],
-            'target_temp_max' => ['nullable', 'numeric', 'min:0', 'max:60'],
-            'target_humidity_min' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'target_humidity_max' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'target_ph_min' => ['nullable', 'numeric', 'min:0', 'max:14'],
-            'target_ph_max' => ['nullable', 'numeric', 'min:0', 'max:14'],
-            'status' => ['sometimes', Rule::in(['active', 'inactive'])],
-        ]);
+        $imageRule = empty($greenhouse->image)
+            ? ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120']
+            : ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'];
+
+        $validated = $request->validate(
+            [
+                'name' => ['sometimes', 'required', 'string', 'max:255'],
+                'location' => ['sometimes', 'required', 'string', 'max:255'],
+                'area_m2' => ['nullable', 'numeric', 'min:0'],
+                'description' => ['nullable', 'string'],
+                'image' => $imageRule,
+                'target_temp_min' => ['nullable', 'numeric', 'min:0', 'max:60'],
+                'target_temp_max' => ['nullable', 'numeric', 'min:0', 'max:60'],
+                'target_humidity_min' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'target_humidity_max' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'target_ph_min' => ['nullable', 'numeric', 'min:0', 'max:14'],
+                'target_ph_max' => ['nullable', 'numeric', 'min:0', 'max:14'],
+                'status' => ['sometimes', Rule::in(['active', 'inactive'])],
+            ],
+            $this->greenhouseImageMessages()
+        );
+
+        if ($request->hasFile('image')) {
+            $oldImage = $greenhouse->image;
+            $validated['image'] = $this->fileUploadService->uploadImage($request->file('image'), 'greenhouses');
+            $this->fileUploadService->deleteImage($oldImage);
+        } else {
+            unset($validated['image']);
+        }
 
         $greenhouse->update($validated);
 
@@ -156,6 +179,7 @@ class GreenhouseController extends Controller
 
         $photoPaths = $greenhouse->plants
             ->flatMap(fn ($plant) => array_merge([$plant->photo], $plant->growthLogs->pluck('photo')->all()))
+            ->push($greenhouse->image)
             ->filter()
             ->unique()
             ->all();
@@ -170,6 +194,16 @@ class GreenhouseController extends Controller
             'success' => true,
             'message' => 'Greenhouse berhasil dihapus.',
         ]);
+    }
+
+    private function greenhouseImageMessages(): array
+    {
+        return [
+            'image.required' => 'Gambar Unit Greenhouse wajib diunggah.',
+            'image.image' => 'File gambar Unit Greenhouse harus berupa gambar yang valid.',
+            'image.mimes' => 'Format gambar Unit Greenhouse harus JPEG, JPG, PNG, atau WEBP.',
+            'image.max' => 'Ukuran gambar Unit Greenhouse maksimal 5 MB.',
+        ];
     }
 
     public function indexPlants(Request $request, int $greenhouseId): JsonResponse
